@@ -43,7 +43,7 @@ class AboutDialog(QDialog):
         info_layout = QVBoxLayout()
         default_text = (
             "Ini Browser<br><br>"
-            "版本 1.2.10.1458<br><br>"
+            "版本 1.5.10.0038<br><br>"
             "Firefairy ©2026 th<br><br>"
             'GitHub: <a href="https://github.com/firefairyZz">firefairyZz</a>'
         )

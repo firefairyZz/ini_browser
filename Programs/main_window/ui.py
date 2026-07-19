@@ -2,7 +2,7 @@ import os
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QTreeWidget, QTreeWidgetItem,
     QSplitter, QAction, QMenu, QToolBar, QStatusBar, QLabel, QLineEdit,
-    QCheckBox, QPushButton, QHeaderView, QApplication
+    QCheckBox, QPushButton, QHeaderView, QApplication, QComboBox
 )
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QIcon, QPixmap
@@ -16,9 +16,8 @@ class UIBuilder:
         self.setWindowTitle("Ini Browser")
         self.resize(1000, 600)
         self.setWindowIcon(QIcon(APP_ICON))
-        default_dir = os.path.join("Users", "ini")
-        os.makedirs(default_dir, exist_ok=True)   # 确保目录存在
-        self.current_dir = default_dir
+        self.current_dir = os.getcwd() #os.path.join("Users", "ini") 
+        os.makedirs(self.current_dir, exist_ok=True)
 
         # 菜单栏
         menubar = self.menuBar()
@@ -130,6 +129,13 @@ class UIBuilder:
         self.hide_nav_btn.toggled.connect(self.toggle_nav_panel)
         self.toolbar.addWidget(self.hide_nav_btn)
 
+        self.drive_label = QLabel("Drive:")
+        self.toolbar.addWidget(self.drive_label)
+        self.drive_combo = QComboBox()
+        self.drive_combo.currentTextChanged.connect(self.on_drive_changed)
+        self.toolbar.addWidget(self.drive_combo)
+        self.toolbar.addSeparator()
+
         self.toolbar.addSeparator()
         self.settings_btn = QPushButton("Settings")
         self.settings_btn.clicked.connect(self.open_settings)
@@ -178,6 +184,7 @@ class UIBuilder:
         self.status_bar.addPermanentWidget(self.path_label)
 
         self.retranslate_ui()
+        self.update_tooltips()   # 设置初始工具提示
 
     def retranslate_ui(self):
         tr = self.ui_trans
@@ -203,6 +210,7 @@ class UIBuilder:
         if self.manage_bookmarks_action:
             self.manage_bookmarks_action.setText(tr.get('manage_bookmarks', 'Manage Bookmarks...'))
         self.search_label.setText(tr.get('search_label', 'Search:'))
+        self.drive_label.setText(tr.get('drive_label', 'Drive:'))
         self.case_check.setText(tr.get('case_check', 'Case'))
         self.regex_check.setText(tr.get('regex_check', 'Regex'))
         self.undo_btn.setText(tr.get('undo_btn', 'Undo'))
@@ -218,6 +226,46 @@ class UIBuilder:
             self.status_label.setText(f"{tr.get('current_selection', 'Current selection')}: {tree.property('file_path')}")
         else:
             self.status_label.setText(tr.get('status_not_selected', '- Not selected -'))
+        self.update_tooltips()   # 刷新所有工具提示
+
+    def update_tooltips(self):
+        """为所有控件设置或刷新工具提示（支持多语言）"""
+        tr = self.ui_trans
+        if not tr:
+            return
+        # 菜单项
+        self.action_open.setToolTip(tr.get('tooltip_open', 'Open an INI file'))
+        self.action_save.setToolTip(tr.get('tooltip_save', 'Save current file'))
+        self.action_export_json.setToolTip(tr.get('tooltip_export_json', 'Export current configuration to JSON'))
+        self.action_import_json.setToolTip(tr.get('tooltip_import_json', 'Import configuration from a JSON file'))
+        self.action_exit.setToolTip(tr.get('tooltip_exit', 'Exit the application'))
+        self.action_undo.setToolTip(tr.get('tooltip_undo', 'Undo last change'))
+        self.action_redo.setToolTip(tr.get('tooltip_redo', 'Redo last undone change'))
+        self.action_dark.setToolTip(tr.get('tooltip_dark', 'Toggle dark mode'))
+        self.action_nav.setToolTip(tr.get('tooltip_nav', 'Show or hide the navigation panel'))
+        self.action_enable_plugins.setToolTip(tr.get('tooltip_enable_plugins', 'Enable or disable all plugins'))
+        self.action_manage_plugins.setToolTip(tr.get('tooltip_manage_plugins', 'Configure individual plugins'))
+        self.action_add_bookmark.setToolTip(tr.get('tooltip_add_bookmark', 'Bookmark the current folder'))
+        self.action_about.setToolTip(tr.get('tooltip_about', 'About Ini Browser'))
+
+        # 工具栏
+        self.search_box.setToolTip(tr.get('tooltip_search', 'Type to search keys or values'))
+        self.case_check.setToolTip(tr.get('tooltip_case', 'Match case when searching'))
+        self.regex_check.setToolTip(tr.get('tooltip_regex', 'Use regular expression for search'))
+        self.undo_btn.setToolTip(tr.get('tooltip_undo', 'Undo last change'))
+        self.redo_btn.setToolTip(tr.get('tooltip_redo', 'Redo last undone change'))
+        self.refresh_nav_btn.setToolTip(tr.get('tooltip_refresh', 'Refresh the file list'))
+        self.hide_nav_btn.setToolTip(tr.get('tooltip_hide_nav', 'Hide or show the navigation panel'))
+        self.settings_btn.setToolTip(tr.get('tooltip_settings', 'Open program settings'))
+        self.drive_combo.setToolTip(tr.get('tooltip_drive', 'Select a disk drive'))
+
+        # 状态栏
+        self.dict_checkbox.setToolTip(tr.get('tooltip_dict', 'Enable dictionary translation for keys'))
+        self.path_label.setToolTip(tr.get('tooltip_current_dir', 'Current folder path'))
+
+        # 文件列表（由 file_ops.py 设置，此处可补充列标题提示）
+        self.file_list.headerItem().setToolTip(0, tr.get('tooltip_file_name', 'Name'))
+        self.file_list.headerItem().setToolTip(1, tr.get('tooltip_file_type', 'Type'))
 
     def apply_ui_language(self, lang):
         self.ui_trans = load_ui_translations(lang)
@@ -239,3 +287,26 @@ class UIBuilder:
         self.recent_files = self.recent_files[:5]
         self._save_current_settings()
         self.update_recent_menu()
+
+    def on_drive_changed(self, drive):
+      if drive:
+            new_dir = drive + "\\"
+            if os.path.exists(new_dir):
+                self.current_dir = new_dir
+                self.path_label.setText(self.current_dir)
+                self.refresh_file_list()
+
+    def update_drive_list(self):
+        self.drive_combo.blockSignals(True)
+        self.drive_combo.clear()
+        drives = []
+        for drive in range(65, 91):   # A-Z
+            letter = chr(drive) + ":\\"
+            if os.path.exists(letter):
+                drives.append(chr(drive) + ":")
+        self.drive_combo.addItems(drives)
+        # 设置当前驱动器为选中项
+        current_drive = os.path.splitdrive(self.current_dir)[0]
+        if current_drive in drives:
+            self.drive_combo.setCurrentText(current_drive)
+        self.drive_combo.blockSignals(False)

@@ -4,8 +4,7 @@ import shutil
 from datetime import datetime
 from PyQt5.QtWidgets import QTreeWidget, QTreeWidgetItem, QHeaderView, QMessageBox, QFileDialog
 from PyQt5.QtCore import Qt
-from Programs.FuncImpl.utils import get_display_text
-from Programs.FuncImpl.readonly_delegate import ReadOnlyColumnDelegate
+from Programs.FuncImpl.inline_buttons_delegate import InlineButtonsDelegate
 
 BACKUP_DIR = os.path.join("Users", "bak")
 
@@ -19,7 +18,6 @@ class FileManager:
             self.open_file(file_path)
 
     def open_file(self, file_path):
-        # 检查是否已打开
         for idx in range(self.browser.tab_widget.count()):
             widget = self.browser.tab_widget.widget(idx)
             if widget.property("file_path") == file_path:
@@ -76,8 +74,23 @@ class FileManager:
         tree.setRootIsDecorated(True)
         tree.setAlternatingRowColors(True)
         tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        tree.setItemDelegateForColumn(0, ReadOnlyColumnDelegate(tree))
+        tree.header().setSectionResizeMode(1, QHeaderView.Stretch) 
+
+        # 安装自定义委托（悬停按钮：↓ ↑ − +）
+        delegate = InlineButtonsDelegate(tree)
+        tree.setItemDelegate(delegate)
+
+        # 连接信号
+        delegate.add_key_clicked.connect(self.browser.on_inline_add_key)
+        delegate.add_section_clicked.connect(self.browser.on_inline_add_section)
+        delegate.delete_item_clicked.connect(self.browser.on_inline_delete_item)
+        delegate.move_up_clicked.connect(self.browser.on_inline_move_up)
+        delegate.move_down_clicked.connect(self.browser.on_inline_move_down)
+
         tree.itemChanged.connect(lambda item, col, t=tree: self.browser.editor.on_item_changed(item, col, t))
+        tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        tree.customContextMenuRequested.connect(self.browser.on_tree_context_menu)
+        tree.setMouseTracking(True)
         return tree
 
     def save_changes(self):
@@ -95,12 +108,10 @@ class FileManager:
                                      QMessageBox.Yes | QMessageBox.No)
         if reply != QMessageBox.Yes:
             return
-        # 备份
         if os.path.exists(file_path):
             os.makedirs(BACKUP_DIR, exist_ok=True)
             bak_name = os.path.join(BACKUP_DIR, os.path.basename(file_path) + "." + datetime.now().strftime("%Y%m%d%H%M%S"))
             shutil.copy2(file_path, bak_name)
-        # 暂时移除监视
         if file_path in self.browser.file_watcher.files():
             self.browser.file_watcher.removePath(file_path)
         with open(file_path, 'w', encoding='utf-8') as f:
@@ -111,11 +122,9 @@ class FileManager:
         self.browser.status_label.setText(self.browser.ui_trans.get('save_success_message', 'Configuration saved.'))
 
     def on_file_changed_externally(self, path):
-        # 设置文件变更的处理委托给 main_window
-        if path == os.path.join("ini", "app_settings.ini"):
+        if path == os.path.join("Users", "ini", "app_settings.ini"):
             self.browser._reload_settings()
             return
-        # 查找对应标签页
         for idx in range(self.browser.tab_widget.count()):
             tree = self.browser.tab_widget.widget(idx)
             if tree and tree.property("file_path") == path:

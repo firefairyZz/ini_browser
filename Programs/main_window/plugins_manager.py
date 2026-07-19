@@ -1,21 +1,26 @@
 import os
 import sys
 import importlib
-from PyQt5.QtWidgets import QAction, QDialog, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QTreeWidgetItem
+from PyQt5.QtWidgets import (
+    QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QPushButton,
+    QTreeWidgetItem
+)
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QColor, QIcon
-from Programs.FuncImpl.utils import get_display_text as core_get_display_text
+from PyQt5.QtGui import QColor   # QColor 应从 QtGui 导入
 from Programs.FuncImpl.settings_manager import load_plugins_state, save_plugins_state
+from Programs.FuncImpl.utils import get_display_text as core_get_display_text
+
+PLUGINS_DIR = os.path.join("Users", "Plugins")
 
 class PluginsManager:
     def load_plugins(self):
         self.plugins = []
-        if not os.path.isdir("Plugins"):
+        if not os.path.isdir(PLUGINS_DIR):
             return
-        if "Plugins" not in sys.path:
-            sys.path.insert(0, "Plugins")
+        if PLUGINS_DIR not in sys.path:
+            sys.path.insert(0, PLUGINS_DIR)
         state = load_plugins_state()
-        for filename in sorted(os.listdir("Plugins")):
+        for filename in sorted(os.listdir(PLUGINS_DIR)):
             if filename.endswith('.py') and filename != '__init__.py':
                 module_name = filename[:-3]
                 enabled = state.get(module_name, True)
@@ -65,7 +70,13 @@ class PluginsManager:
         else:
             tree.setProperty("is_raw", False)
             tree.setColumnCount(2)
-            tree.setHeaderLabels([self.ui_trans.get('key_header', 'Key'), self.ui_trans.get('value_header', 'Value')])
+            tree.setHeaderLabels([self.ui_trans.get('key_header', 'Key'),
+                                  self.ui_trans.get('value_header', 'Value')])
+
+            # 获取 ToolTip 模板（自动中英文）
+            section_tip_tmpl = self.ui_trans.get('section_tooltip', 'Section: {0}')
+            key_tip_tmpl = self.ui_trans.get('key_tooltip', 'Key: {0}')
+
             for sec in config.sections():
                 sec_item = QTreeWidgetItem(tree)
                 sec_item.setData(0, Qt.UserRole, sec)
@@ -75,6 +86,8 @@ class PluginsManager:
                 font = sec_item.font(0)
                 font.setBold(True)
                 sec_item.setFont(0, font)
+                sec_item.setToolTip(0, section_tip_tmpl.format(sec))
+
                 for k, v in config.items(sec):
                     child = QTreeWidgetItem(sec_item)
                     child.setData(0, Qt.UserRole, k)
@@ -82,6 +95,8 @@ class PluginsManager:
                     child.setText(0, display_key)
                     child.setText(1, v)
                     child.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsEditable)
+                    child.setToolTip(0, key_tip_tmpl.format(k))
+
         tree.blockSignals(False)
         tree.expandAll()
 
@@ -89,9 +104,9 @@ class PluginsManager:
         tr = self.ui_trans
         dlg = QDialog(self)
         dlg.setWindowTitle(tr.get('manage_plugins_title', 'Manage Plugins'))
-        dlg.setWindowIcon(QIcon("ini.png"))
+        dlg.setWindowIcon(self.style().standardIcon(self.style().SP_FileDialogDetailedView))
         if self.dark_mode:
-            from Programs.main_window.theme import set_dark_title_bar
+            from .theme import set_dark_title_bar
             set_dark_title_bar(dlg, True)
         layout = QVBoxLayout(dlg)
         list_widget = QListWidget()
@@ -112,7 +127,7 @@ class PluginsManager:
             save_plugins_state(state, self.file_watcher)
             tree = self.tab_widget.currentWidget()
             if tree and not tree.property("is_raw"):
-                self.editor.populate_tree(tree, tree.property("config"), True)
+                self.populate_tree(tree, tree.property("config"), True)
             dlg.accept()
         btn_apply.clicked.connect(apply)
         dlg.exec_()
